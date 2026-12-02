@@ -121,6 +121,7 @@ public:
     std::map<core::identifier_string, pbes_expression> formulas;
     for (const auto& [name, eqn_ptr]: declared)
     {
+      m_graph.declare_equation(name);
       formulas.emplace(name, eqn_ptr->formula());
     }
     if (m_expand_finite_sorts)
@@ -197,9 +198,10 @@ public:
     super::run();
 
     std::vector<pbes_parameter_domain> result;
-    for (const auto& [name, eqn_ptr]: declared)
+    for (const pbes_equation& eqn: m_pbes.equations())
     {
-      for (const data::variable& var: eqn_ptr->variable().parameters())
+      const core::identifier_string& name = eqn.variable().name();
+      for (const data::variable& var: eqn.variable().parameters())
       {
         const data::detail::parameter par(name, var);
         result.push_back({name, var, m_graph.at(par).stable, m_graph.is_unbounded(par)});

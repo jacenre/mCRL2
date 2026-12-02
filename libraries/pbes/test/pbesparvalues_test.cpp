@@ -264,6 +264,47 @@ void test_parameterless_intermediate_equation()
   check_domains(actual, expected, "test_parameterless_intermediate_equation");
 }
 
+// Domain sizes are multiplied within an equation and summed across equations.
+// Parameterless equations contribute one instance each.
+void test_state_space_estimate()
+{
+  {
+    const std::string spec =
+      "pbes nu X(n: Nat) =                    \n"
+      "  (val(n < 5)) => Y(n + 1, true)       \n"
+      "                  && X(n + 1);         \n"
+      "nu Y(m: Nat, b: Bool) = Y(m,b);          \n"
+      "init X(0);                             \n";
+
+    pbes p = txt2pbes(spec);
+    data::rewriter r(p.data());
+    pbes_parvalues_algorithm<data::rewriter> algorithm(
+      p, r, 100, std::numeric_limits<std::size_t>::max(), false);
+    algorithm.run();
+    // (X, n) has 6 values, (Y, m) has 5 and (Y, b) has 1: 6 + 5 * 1 = 11.
+    BOOST_CHECK(algorithm.m_graph.product_size() == 11.0L);
+  }
+
+  {
+    const std::string spec =
+      "pbes nu X = X1;                                    \n"
+      "nu X1 = Y;                                         \n"
+      "nu Y = Z(0, true);                                 \n"
+      "nu Z(n: Nat, b: Bool) =                            \n"
+      "  (val(n < 3 && b)) => Z(n + 1, b);                \n"
+      "init X;                                            \n";
+
+    pbes p = txt2pbes(spec);
+    data::rewriter r(p.data());
+    pbes_parvalues_algorithm<data::rewriter> algorithm(
+      p, r, 100, std::numeric_limits<std::size_t>::max(), false);
+    algorithm.run();
+    // X, X1 and Y are parameterless, (Z, n) has 4 values and (Z, b) has one:
+    // 1 + 1 + 1 + 4 * 1 = 7.
+    BOOST_CHECK(algorithm.m_graph.product_size() == 7.0L);
+  }
+}
+
 BOOST_AUTO_TEST_CASE(test_pbesparvalues)
 {
   test_guarded_chain();
@@ -273,4 +314,5 @@ BOOST_AUTO_TEST_CASE(test_pbesparvalues)
   test_unbounded_domain();
   test_parameterless_initial_equation();
   test_parameterless_intermediate_equation();
+  test_state_space_estimate();
 }

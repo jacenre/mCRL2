@@ -9,24 +9,30 @@
 /// \file pbesparvalues.cpp
 /// \brief The pbesparvalues tool which enumerates the possible parameter values of a PBES
 
+#include "mcrl2/atermpp/aterm_structural_order.h"
 #include "mcrl2/data/rewriter.h"
 #include "mcrl2/data/rewriter_tool.h"
 #include "mcrl2/pbes/io.h"
+#include "mcrl2/pbes/pbes_input_tool.h"
 #include "mcrl2/pbes/pbesparvalues.h"
 #include "mcrl2/utilities/input_tool.h"
+
+#include <algorithm>
+#include <vector>
 
 using namespace mcrl2;
 using namespace mcrl2::pbes_system;
 using namespace mcrl2::utilities;
 using namespace mcrl2::utilities::tools;
 using mcrl2::data::tools::rewriter_tool;
+using pbes_system::tools::pbes_input_tool;
 
 
-class pbes_parvalues_tool: public rewriter_tool<input_tool>
+class pbes_parvalues_tool: public pbes_input_tool<rewriter_tool<input_tool>>
 {
   protected:
 
-    using super = rewriter_tool<input_tool>;
+    using super = pbes_input_tool<rewriter_tool<input_tool>>;
 
     std::size_t m_maximal_number_of_rounds = std::numeric_limits<std::size_t>::max();
     bool m_expand_finite_sorts = false;
@@ -72,7 +78,7 @@ class pbes_parvalues_tool: public rewriter_tool<input_tool>
     bool run() override
     {
       pbes spec;
-      load_pbes(spec, m_input_filename);
+      load_pbes(spec, m_input_filename, pbes_input_format());
       data::rewriter r(spec.data(), rewrite_strategy());
 
       auto result = pbes_system::pbes_parvalues_algorithm<data::rewriter>(spec,
@@ -82,9 +88,11 @@ class pbes_parvalues_tool: public rewriter_tool<input_tool>
                                                                            m_expand_finite_sorts).run();
       for (const auto& domain: result)
       {
+        std::vector<data::data_expression> values(domain.values.begin(), domain.values.end());
+        std::sort(values.begin(), values.end(), atermpp::structural_less());
         std::cout << "Parameter (" << core::pp(domain.equation) << ", "
                   << core::pp(domain.parameter.name()) << "): " << pp(domain.parameter.sort())
-                  << " := " << core::detail::print_set(domain.values)
+                  << " := " << core::detail::print_set(values)
                   << (domain.unbounded ? " (unbounded)" : "") << std::endl;
       }
 

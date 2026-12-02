@@ -24,7 +24,7 @@ Consider the following PBES.
 
 Applying pbesparvalues to this PBES yields::
 
-  This process has at most 30 states.
+  This process has at most 11 states.
   Parameter (X, n): Nat := { 0, 1, 2, 3, 4, 5 }
   Parameter (Y, m): Nat := { 1, 2, 3, 4, 5 }
   Parameter (Y, b): Bool := { true }

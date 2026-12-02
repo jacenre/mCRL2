@@ -128,12 +128,20 @@ private:
   std::set<edge> m_edges;
   /// \brief Parameters for which enumeration fell short; their reported domains may be incomplete.
   std::set<parameter> m_unbounded;
+  /// \brief Equations that must be included in the state space estimate, also when they have no parameters.
+  std::set<core::identifier_string> m_equations;
 
 public:
 
   const std::set<edge>& edges() const
   {
     return m_edges;
+  }
+
+  /// \brief Register an equation for the state space estimate.
+  void declare_equation(const core::identifier_string& eqn)
+  {
+    m_equations.insert(eqn);
   }
 
   // Mark that not all values that parameter v can reach could be enumerated.
@@ -201,22 +209,6 @@ public:
     return true;
   }
 
-  // Checks whether there are domains with values from the previous round related to parameters that follow v.
-  bool has_available_next_values_from_the_previous_round(const parameter& v)
-  {
-    auto find_it = m_nodes.find(v);
-    if (find_it == m_nodes.end())
-    {
-      return false;
-    }
-
-    auto todo_available = [](const auto& e)
-    {
-      return !e.second.todo.empty();
-    };
-    return std::any_of(++find_it, m_nodes.end(), todo_available);
-  }
-
   // If m_nodes[v].m_elements_added_in_current_round is not emptye for some variable v, the system is not stable.
   bool stable() const
   {
@@ -259,18 +251,36 @@ public:
     return !m_unbounded.empty();
   }
 
-  // Provide the product size of the domains for the parameters.
+  // Provide the product size of the domains for the parameters, summed over equations.
   long double product_size()
   {
     if (!m_unbounded.empty())
     {
       return std::numeric_limits<long double>::infinity();
     }
-    long double size = 1;
-    for (const auto& [_, elms]: m_nodes)
+
+    std::map<core::identifier_string, long double> equation_sizes;
+    for (const auto& [par, elms]: m_nodes)
     {
       const auto& [a, b, c] = elms;
-      size = size * std::max(std::size_t(1), a.size() + b.size() + c.size());
+      const long double domain_size = std::max(std::size_t(1), a.size() + b.size() + c.size());
+      equation_sizes.try_emplace(par.eqn, 1.0L).first->second *= domain_size;
+    }
+    for (const core::identifier_string& eqn: m_equations)
+    {
+      equation_sizes.try_emplace(eqn, 1.0L);
+    }
+
+    // Keep the result for systems without parameters (e.g. an LPS with no process parameters).
+    if (equation_sizes.empty())
+    {
+      return 1;
+    }
+
+    long double size = 0;
+    for (const auto& [_, equation_size]: equation_sizes)
+    {
+      size += equation_size;
     }
     return size;
   }
@@ -520,13 +530,11 @@ protected:
     // It belongs to the equation source_eqn.
     const variable curr_var = *relevant_parameters.begin();
     const parameter curr_par{source_eqn, curr_var};
-    if (true || m_graph.has_available_next_values_from_the_previous_round(curr_par)) // Zoek uit of dit altijd moet....
+    // Zoek uit of dit voor alle data_expressions moet....
+    for (const data_expression& e: m_graph.at(curr_par).stable)
     {
-      for (const data_expression& e: m_graph.at(curr_par).stable)
-      {
-        sigma[curr_var] = e;
-        propagate_values(sigma, source_eqn, v, qvars, condition, update_expr_rewritten, used_new_value);
-      }
+      sigma[curr_var] = e;
+      propagate_values(sigma, source_eqn, v, qvars, condition, update_expr_rewritten, used_new_value);
     }
 
     for (const data_expression& e: m_graph.at(curr_par).todo)
